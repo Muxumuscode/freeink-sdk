@@ -52,6 +52,19 @@ class PanelDriver {
   // --- lifecycle ---
   virtual void begin(EpdBus& bus) = 0;
   virtual void deepSleep(EpdBus& bus) = 0;
+  // Measures and records the panel's VCOM_DC where the driver supports it. It
+  // takes several seconds and disturbs the image, so the caller redraws the
+  // screen afterwards (the sleep image is drawn after it).
+  virtual void refreshVcom(EpdBus& bus) { (void)bus; }
+  // How light the four image gray levels (black, dark, light, white) look on
+  // the panel, 0 = black to 255 = white, as measured with a gray chart. Image
+  // dithering quantizes to these. Unmeasured panels report even spacing.
+  virtual void imageGrayLevels(uint8_t levels[4]) const {
+    levels[0] = 0;
+    levels[1] = 85;
+    levels[2] = 170;
+    levels[3] = 255;
+  }
   // Called only after the host's complete frame (including grayscale) finishes.
   // Retain controller RAM and the partial-refresh baseline; never reset/sleep.
   virtual void powerOffBetweenFrames(EpdBus& bus) { (void)bus; }
@@ -114,6 +127,8 @@ class PanelDriver {
   }
 
   // Replace this rectangle and keep all existing grayscale outside it.
+  // A software or controller window is insufficient if the waveform can
+  // still change ink outside the rectangle.
   // FreeInkDisplay validates the rectangle against the panel before calling.
   virtual bool canUpdateGrayscaleWindow() const { return false; }
   virtual bool displayGrayscaleWindow(EpdBus&, const uint8_t*, uint16_t, uint16_t, uint16_t, uint16_t) { return false; }
@@ -199,6 +214,9 @@ class PanelDriver {
     (void)factoryMode;
     display(bus, fb, nullptr, RefreshMode::Fast, turnOff);
   }
+  // True after displayGray() returned with its waveform still running; the
+  // facade then completes it through displayFinish() before the next bus op.
+  virtual bool grayRefreshInFlight() const { return false; }
   // Diagnostic four-gray comparison. The full frame is first rendered with
   // the controller's flashing OTP waveform; `custom*` is then rebuilt with the
   // driver's non-flashing grayscale path. Default drivers keep the OTP frame.
